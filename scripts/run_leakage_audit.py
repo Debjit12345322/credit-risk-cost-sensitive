@@ -25,7 +25,7 @@ from src.leakage_audit import audit_columns, get_feature_columns, get_leak_colum
 from src.pipeline import build_feature_frame, build_lgbm_model, split_indices, to_lgbm_frame
 from src.reporting import md_table
 
-BUCKET_ORDER = ["TARGET", "LEAK_PAYMENT", "LEAK_MONITORING", "LEAK_OUTCOME",
+BUCKET_ORDER = ["TARGET", "LEAK_LISTING", "LEAK_PAYMENT", "LEAK_MONITORING", "LEAK_OUTCOME",
                 "EMPTY_OR_CONST", "IDENTIFIER", "ANALYSIS_ONLY", "KEEP"]
 
 

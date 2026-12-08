@@ -15,7 +15,7 @@ report "0.1845"). Plain numbers never match as fractions, otherwise "5.06"
 would pass as "0.051". This is a
 sanity check, not a proof: it verifies a number exists in the reports, not that
 it is quoted in the right place. The marked version-history block is skipped:
-it quotes v1 results, which are sourced from the v1-single-split git tag.
+it quotes earlier versions' results, sourced from their git tags.
 """
 
 import re
@@ -28,19 +28,18 @@ ROOT = Path(__file__).resolve().parents[1]
 ALLOWED = {
     "374": "raw file size in MB",
     "3.12": "minimum Python version",
-    "0.72": "overall AUC rounded (0.7206)",
-    "0.63": "within-grade AUC rounded (0.6319-0.6452, grade G excluded)",
     "0.4": "where the cost curve flattens (figures/cost_curve.png)",
-    "1.3": "largest non-top calibration bin gap rounded (1.26 points)",
-    "0.15": "bound on |mean predicted - base rate| (0.07 and 0.13 points)",
+    "0.02": "fitted vs Bayes threshold gaps rounded (+0.022 and -0.019, results section 7)",
+    "0.61": "lowest within-grade AUC rounded, grades A-F (0.6068)",
+    "0.64": "highest within-grade AUC rounded, grades A-F (0.6386)",
 }
 
 
 def main() -> int:
     readme = (ROOT / "README.md").read_text()
-    # The version-history block quotes v1's historical numbers, which live in
-    # the v1-single-split tag rather than in the current reports.
-    readme = re.sub(r"<!-- v1-start -->.*?<!-- v1-end -->", "", readme, flags=re.S)
+    # The version-history block quotes earlier versions' numbers, which live in
+    # their git tags rather than in the current reports.
+    readme = re.sub(r"<!-- history-start -->.*?<!-- history-end -->", "", readme, flags=re.S)
     reports = "\n".join(p.read_text() for p in (ROOT / "reports").glob("*.md"))
     reports += (ROOT / "reports" / "results.json").read_text()
 

@@ -86,17 +86,36 @@ def build_feature_frame(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str], list
     return X, numeric, categorical
 
 
+def issue_month(df: pd.DataFrame) -> np.ndarray:
+    """Origination month (1-12) of every loan, from `issue_d` such as 'Dec-2014'."""
+    return pd.to_datetime(df["issue_d"], format="%b-%Y").dt.month.to_numpy()
+
+
+def time_split_indices(months: np.ndarray, train_months, test_months) -> tuple[np.ndarray, np.ndarray]:
+    """OUT-OF-TIME split: train on earlier issue months, test on later ones.
+
+    This is the primary evaluation. A model is used on loans issued AFTER it was
+    trained, so the honest test is on later loans. A random split lets the model
+    see loans from every month, which hides drift: within 2014 the default rate
+    of 36-month loans (fully resolved, so free of censoring) rises from 12.5% in
+    January to 14.9% in October. On a random split, that drift is averaged away.
+    """
+    months = np.asarray(months)
+    train = np.where(np.isin(months, list(train_months)))[0]
+    test = np.where(np.isin(months, list(test_months)))[0]
+    if len(set(train_months) & set(test_months)):
+        raise ValueError("train and test months overlap")
+    if max(train_months) >= min(test_months):
+        raise ValueError("every training month must precede every test month")
+    return train, test
+
+
 def split_indices(y: pd.Series, seed: int = SEED) -> tuple[np.ndarray, np.ndarray]:
-    """Stratified train/test split, returned as POSITIONAL INDICES.
+    """Stratified RANDOM split, as positional indices.
 
-    Indices rather than frames, because the cost model needs columns that are
-    NOT features (amount funded, realised payments). Splitting by index keeps
-    every array -- features, target, costs -- aligned to the same rows.
-
-    Stratified rather than time-ordered: within a single vintage there is no
-    meaningful time axis to hold out along. Stratification keeps the default
-    rate identical in both halves, which matters because the cost-optimal
-    threshold is sensitive to the base rate.
+    Kept only as a comparison point and for the leakage demonstration: the
+    primary evaluation is `time_split_indices`. Indices rather than frames, so
+    features, target and costs stay aligned to the same rows.
     """
     positions = np.arange(len(y))
     train_idx, test_idx = train_test_split(

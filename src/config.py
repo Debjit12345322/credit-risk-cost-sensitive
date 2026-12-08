@@ -29,6 +29,18 @@ SEED = 42
 ROBUSTNESS_SEEDS = [42, 7, 123, 2024, 31337]
 
 # ---------------------------------------------------------------- evaluation
+# Primary evaluation is OUT-OF-TIME: train on loans issued Jan-Sep 2014, test on
+# loans issued Oct-Dec 2014 (issue months, 1-12).
+PRIMARY_SPLIT = {"name": "Q4 holdout", "train": range(1, 10), "test": range(10, 13)}
+# Robustness: expanding windows, each tested on the two months that follow its
+# training period. Replaces random reshuffles, which understate variation on
+# genuinely new data.
+ROBUSTNESS_SPLITS = [
+    {"name": "train Jan-Jun, test Jul-Aug", "train": range(1, 7), "test": range(7, 9)},
+    {"name": "train Jan-Aug, test Sep-Oct", "train": range(1, 9), "test": range(9, 11)},
+    {"name": "train Jan-Oct, test Nov-Dec", "train": range(1, 11), "test": range(11, 13)},
+]
+
 TEST_SIZE = 0.25
 N_CV_FOLDS = 5
 

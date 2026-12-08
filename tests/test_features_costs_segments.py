@@ -116,3 +116,36 @@ def test_out_of_fold_never_scores_a_row_with_a_model_that_saw_it():
     y = np.array([0, 1] * 50)
     oof = out_of_fold_predictions(_RecordingModel, X, y, seed=0)
     assert len(oof) == 100 and np.all(oof == 0.5)
+
+
+# ------------------------------------------------------------ v3: time split, SHAP
+
+from src.pipeline import time_split_indices
+
+
+def test_time_split_trains_strictly_before_it_tests():
+    months = np.array([1, 5, 9, 10, 12, 3])
+    train, test = time_split_indices(months, range(1, 10), range(10, 13))
+    assert months[train].max() < months[test].min()
+    assert sorted(train.tolist() + test.tolist()) == list(range(len(months)))
+
+
+def test_time_split_rejects_overlap_and_reversed_order():
+    months = np.arange(1, 13)
+    with pytest.raises(ValueError):
+        time_split_indices(months, range(1, 11), range(10, 13))
+    with pytest.raises(ValueError):
+        time_split_indices(months, range(10, 13), range(1, 4))
+
+
+def test_shap_contributions_sum_to_the_model_score():
+    # Additivity: base value + sum of per-feature contributions == raw log-odds.
+    import lightgbm as lgb
+    from src.explain import shap_values
+    rng = np.random.default_rng(0)
+    X = pd.DataFrame(rng.normal(size=(2000, 4)), columns=list("abcd"))
+    y = (X["a"] + 0.5 * X["b"] * X["c"] + rng.normal(size=2000) > 0).astype(int)
+    model = lgb.LGBMClassifier(n_estimators=50, verbose=-1).fit(X, y)
+    values, base = shap_values(model, X)
+    raw = model.predict(X, raw_score=True)
+    assert np.allclose(base + values.sum(axis=1).to_numpy(), raw, atol=1e-6)

@@ -78,3 +78,9 @@ def test_target_and_protected_proxies_never_become_features():
 
 def test_every_classification_has_a_rationale():
     assert all(len(rationale) > 10 for _, rationale in COLUMN_AUDIT.values())
+
+
+@pytest.mark.parametrize("col", ["funded_amnt", "funded_amnt_inv"])
+def test_listing_close_amounts_are_not_features(col):
+    # Known only after the listing closes, i.e. after the investor decides.
+    assert COLUMN_AUDIT[col][0] in LEAK_BUCKETS

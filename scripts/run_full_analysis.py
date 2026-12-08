@@ -1,14 +1,18 @@
 """
 Regenerate every number the README cites.
 
-    python scripts/run_full_analysis.py            # primary seed + robustness seeds
-    python scripts/run_full_analysis.py --quick    # primary seed only
+    python scripts/run_full_analysis.py            # primary split + robustness windows
+    python scripts/run_full_analysis.py --quick    # primary split only
 
 Reads   data/loans_2014.parquet, reports/target_audit.json
 Writes  reports/results.md          every table, generated (never hand-edited)
         reports/results.json        key scalars, for programmatic checks
         reports/figures/calibration.png
         reports/figures/cost_curve.png
+        reports/figures/shap_importance.png
+
+The primary evaluation is OUT-OF-TIME: models, cost rates and thresholds are fitted
+on loans issued Jan-Sep 2014 and scored once on loans issued Oct-Dec 2014.
 
 Every threshold is CHOSEN on out-of-fold predictions for training rows and
 EVALUATED once on the held-out test set. The single exception is the
@@ -32,14 +36,15 @@ from scipy.stats import chi2_contingency
 from sklearn.metrics import brier_score_loss, roc_auc_score
 
 from src.calibration import calibration_summary, calibration_table, plot_calibration
-from src.config import (DATASET_FILE, FIGURES_DIR, REPORTS_DIR, ROBUSTNESS_SEEDS, SEED,
-                        TARGET_AUDIT_FILE)
+from src.config import (DATASET_FILE, FIGURES_DIR, PRIMARY_SPLIT, REPORTS_DIR,
+                        ROBUSTNESS_SPLITS, SEED, TARGET_AUDIT_FILE)
 from src.costs import (CostRates, estimate_cost_rates, estimate_cost_rates_by_term,
                        optimal_threshold, per_loan_costs, sweep_thresholds,
                        total_cost_of_decisions)
 from src.features import MISSINGNESS_INDICATOR_COLS
 from src.pipeline import (build_feature_frame, build_lgbm_model, build_lr_pipeline,
-                          split_indices, to_lgbm_frame)
+                          issue_month, split_indices, time_split_indices, to_lgbm_frame)
+from src.explain import explain_one, global_importance, plot_shap_importance, shap_values
 from src.reporting import md_table
 from src.segments import (apply_segment_thresholds, fit_segment_thresholds,
                           out_of_fold_predictions, segment_report, segment_threshold_cost)
@@ -57,7 +62,12 @@ def load():
     Xg = to_lgbm_frame(X, categorical)  # cast BEFORE splitting: one shared vocabulary
     meta = pd.DataFrame({
         "target": df["target"].to_numpy(),
+        # Rates L and G are measured from realised cash flows (outcomes, used only to
+        # set the cost matrix). Per-loan dollar costs are scaled by loan_amnt, the
+        # amount requested, which is known when the investor decides.
         "funded_amnt_inv": df["funded_amnt_inv"].to_numpy(),
+        "amount": df["loan_amnt"].to_numpy(),
+        "month": issue_month(df),
         "total_pymnt_inv": df["total_pymnt_inv"].to_numpy(),
         "term_months": X["term_months"].to_numpy(),
         "grade": df["grade"].to_numpy(),
@@ -67,7 +77,7 @@ def load():
     return df, X, Xg, numeric, categorical, meta
 
 
-# ============================================================ per-seed evaluation
+# ============================================================ per-split evaluation
 
 def decision_row(name, thresholds, decline, y, fn, fp):
     cost = total_cost_of_decisions(y, decline, fn, fp) / len(y)
@@ -77,9 +87,8 @@ def decision_row(name, thresholds, decline, y, fn, fp):
             "approved_default_rate": float(y[approved].mean()) if approved.any() else np.nan}
 
 
-def run_seed(seed, X, Xg, numeric, categorical, meta, detailed=False):
+def run_split(label, tr, te, X, Xg, numeric, categorical, meta, detailed=False, seed=SEED):
     y = meta["target"].to_numpy()
-    tr, te = split_indices(meta["target"], seed)
     y_tr, y_te = y[tr], y[te]
 
     # ---- models, scored on the held-out test set
@@ -91,8 +100,8 @@ def run_seed(seed, X, Xg, numeric, categorical, meta, detailed=False):
     # ---- costs: rates measured on TRAINING rows only
     rates = estimate_cost_rates_by_term(meta.iloc[tr])
     term_tr, term_te = meta["term_months"].to_numpy()[tr], meta["term_months"].to_numpy()[te]
-    fn_tr, fp_tr = per_loan_costs(meta["funded_amnt_inv"].to_numpy()[tr], term_tr, rates)
-    fn_te, fp_te = per_loan_costs(meta["funded_amnt_inv"].to_numpy()[te], term_te, rates)
+    fn_tr, fp_tr = per_loan_costs(meta["amount"].to_numpy()[tr], term_tr, rates)
+    fn_te, fp_te = per_loan_costs(meta["amount"].to_numpy()[te], term_te, rates)
 
     # ---- out-of-fold predictions on training rows: what thresholds are fitted on
     oof = out_of_fold_predictions(lambda: build_lgbm_model(seed), Xg.iloc[tr], y_tr, seed)
@@ -109,7 +118,7 @@ def run_seed(seed, X, Xg, numeric, categorical, meta, detailed=False):
 
     # ---- sensitivity: choose a threshold under ASSUMED costs, score it with MEASURED costs
     def assumed_policy_cost(assumed_rates):
-        afn, afp = per_loan_costs(meta["funded_amnt_inv"].to_numpy()[tr], term_tr, assumed_rates)
+        afn, afp = per_loan_costs(meta["amount"].to_numpy()[tr], term_tr, assumed_rates)
         t, _ = optimal_threshold(sweep_thresholds(y_tr, oof, afn, afp))
         decline = p_te >= t
         return t, cost_of(decline), float(decline.mean())
@@ -129,7 +138,11 @@ def run_seed(seed, X, Xg, numeric, categorical, meta, detailed=False):
         return cost_of(p_te >= t_oof) - cost
 
     scalars = {
-        "seed": seed,
+        "split": label,
+        "test_loans": len(te),
+        "train_default_rate": float(y_tr.mean()),
+        "test_default_rate": float(y_te.mean()),
+        "mean_predicted_test": float(p_te.mean()),
         "auc_lr": roc_auc_score(y_te, p_lr),
         "auc_lgbm": roc_auc_score(y_te, p_te),
         "brier_lr": brier_score_loss(y_te, p_lr),
@@ -153,7 +166,7 @@ def run_seed(seed, X, Xg, numeric, categorical, meta, detailed=False):
     scalars["ratio_assumed_70_5"] = scalars["cost_assumed_70_5"] / scalars["cost_oof_single"]
     scalars["ratio_loss70"] = scalars["cost_assumed_loss70"] / scalars["cost_oof_single"]
     scalars["ratio_profit5"] = scalars["cost_assumed_profit5"] / scalars["cost_oof_single"]
-    print(f"  seed {seed}: AUC LR {scalars['auc_lr']:.4f} LGBM {scalars['auc_lgbm']:.4f} | "
+    print(f"  {label}: AUC LR {scalars['auc_lr']:.4f} LGBM {scalars['auc_lgbm']:.4f} | "
           f"threshold {t_oof:.3f} | {money(scalars['cost_oof_single'])}/app")
     if not detailed:
         return scalars, None
@@ -162,7 +175,7 @@ def run_seed(seed, X, Xg, numeric, categorical, meta, detailed=False):
                   rates=rates, fn_tr=fn_tr, fp_tr=fp_tr, fn_te=fn_te, fp_te=fp_te,
                   term_tr=term_tr, term_te=term_te, t_oof=t_oof, t_oof_lr=t_oof_lr,
                   term_t=term_t, t_oracle=t_oracle, sens=sens, sens_results=sens_results,
-                  gbm=gbm, cost_of=cost_of)
+                  gbm=gbm, cost_of=cost_of, label=label)
     return scalars, detail
 
 
@@ -241,7 +254,7 @@ def section_models(d, X):
                      FIGURES_DIR / "calibration.png")
     cal = calibration_table(y_te, d["p_te"])
     return ["## 3. Models and calibration", "",
-            f"{X.shape[1]} features. Test set: {len(y_te):,} loans (seed {SEED}).", "",
+            f"{X.shape[1]} features. Out-of-time test set ({d['label']}): {len(y_te):,} loans.", "",
             md_table(pd.DataFrame(rows), {"test_auc": ".4f", "brier": ".4f", "mean_predicted": ".4f",
                                           "base_rate": ".4f", "max_bin_gap_pp": ".2f",
                                           "top_bin_gap_pp": "+.2f"}), "",
@@ -310,7 +323,7 @@ def section_decisions(d):
         ax.plot(t_s, cost_s, m, ms=9, c=c, mec="k",
                 label=f"threshold chosen assuming {name}: {t_s:.3f} -> {money(cost_s)}")
     ax.set(xlabel="decline threshold on P(default)", ylabel="regret per application ($)",
-           title="What a wrong cost matrix costs (LightGBM, test set, seed 42)")
+           title=f"What a wrong cost matrix costs (LightGBM, {d['label']})")
     ax.grid(alpha=0.3)
     ax.legend(fontsize=7.5, loc="upper right")
     fig.tight_layout()
@@ -353,17 +366,17 @@ def section_theory(d):
                      "oof_fitted_threshold": d["term_t"][term],
                      "gap": d["term_t"][term] - r.breakeven_threshold})
     te = d["te"]
-    amt = pd.Series(d["meta"]["funded_amnt_inv"].to_numpy()[te])
+    amt = pd.Series(d["meta"]["amount"].to_numpy()[te])
     q = pd.qcut(amt, 5, labels=["Q1 small", "Q2", "Q3", "Q4", "Q5 large"])
     qt = pd.DataFrame({"amount_quintile": q, "amt": amt, "y": d["y_te"], "p": d["p_te"]}).groupby(
-        "amount_quintile", observed=True).agg(mean_funded=("amt", "mean"), observed_default=("y", "mean"),
+        "amount_quintile", observed=True).agg(mean_amount=("amt", "mean"), observed_default=("y", "mean"),
                                               mean_predicted=("p", "mean")).reset_index()
-    qt["mean_funded"] = qt["mean_funded"].map(money)
+    qt["mean_amount"] = qt["mean_amount"].map(money)
     return ["## 7. Theory vs practice: is the Bayes threshold recovered?", "",
             "With calibrated posteriors the fitted threshold should sit near G/(L+G):", "",
             md_table(pd.DataFrame(rows), {"bayes_G_over_L_plus_G": ".3f", "oof_fitted_threshold": ".3f",
                                           "gap": "+.3f"}), "",
-            "Remaining gap: both error costs scale with amount funded, and larger loans default",
+            "Remaining gap: both error costs scale with loan amount, and larger loans default",
             "more often, so the cost-weighted optimum shifts relative to the per-loan rule:", "",
             md_table(qt, {"observed_default": ".3f", "mean_predicted": ".3f"}), ""]
 
@@ -424,46 +437,112 @@ def section_robustness(all_scalars):
         f = r.pop("_fmt")
         for k in ["mean", "std", "min", "max"]:
             r[k] = format(r[k], f)
-    seeds = ", ".join(str(s) for s in frame["seed"])
-    return ["## 9. Robustness across train/test splits", "",
-            f"Seeds: {seeds}. Each seed is a different stratified split, with models, OOF",
-            "predictions, cost rates and thresholds all refitted.", "",
+    windows = "; ".join(frame["split"])
+    return ["## 9. Robustness across out-of-time windows", "",
+            f"Windows: {windows}. Each trains on earlier issue months and tests on the two months",
+            "that follow, with models, OOF predictions, cost rates and thresholds all refitted.",
+            "Three windows give a small sample; the spread is indicative, not a confidence interval.", "",
             md_table(pd.DataFrame(rows)), "",
             "Gains are per application; positive = the refinement saved money on the test set.",
-            "A gain whose sign changes across seeds is not a finding.", "",
-            f"LightGBM minus LR AUC per seed: "
+            "A gain whose sign changes across windows is not a finding.", "",
+            f"LightGBM minus LR AUC per window: "
             + ", ".join(f"{v:+.4f}" for v in frame["auc_lgbm"] - frame["auc_lr"]) + ".", ""], frame
+
+
+def section_time_vs_random(primary, random_sc, meta):
+    rows = []
+    for name, sc in [("Random split (seed 42)", random_sc), (f"Out-of-time ({primary['split']})", primary)]:
+        rows.append({"evaluation": name, "test_loans": sc["test_loans"],
+                     "auc_lgbm": sc["auc_lgbm"], "test_default_rate": sc["test_default_rate"],
+                     "mean_predicted": sc["mean_predicted_test"],
+                     "calibration_gap_pp": 100 * (sc["mean_predicted_test"] - sc["test_default_rate"]),
+                     "oof_threshold": sc["threshold_oof"],
+                     "cost_per_app": money(sc["cost_oof_single"])})
+    t = pd.DataFrame(rows)
+
+    frame = pd.DataFrame({"month": meta["month"], "term": meta["term_months"], "y": meta["target"]})
+    drift = frame.groupby("month").agg(loans=("y", "size"), default_all=("y", "mean"))
+    for term in (36, 60):
+        drift[f"default_{term}mo"] = frame[frame["term"] == term].groupby("month")["y"].mean()
+    drift = drift.reset_index()
+    return ["## 0. Evaluation design: out-of-time vs random split", "",
+            "A deployed model scores loans issued after it was trained, so the primary test",
+            "trains on earlier issue months and tests on later ones. The random split is kept",
+            "only for comparison:", "",
+            md_table(t, {"test_loans": ",d", "auc_lgbm": ".4f", "test_default_rate": ".4f",
+                         "mean_predicted": ".4f", "calibration_gap_pp": "+.2f", "oof_threshold": ".3f"}), "",
+            "Default rate by issue month. 36-month loans are fully resolved, so their trend is",
+            "genuine drift; the 60-month trend mixes drift with censoring, because later-issued",
+            "60-month loans had less time to resolve before the snapshot:", "",
+            md_table(drift, {"loans": ",d", "default_all": ".3f", "default_36mo": ".3f",
+                             "default_60mo": ".3f"}), ""]
+
+
+def section_shap(d, Xg):
+    X_te = Xg.iloc[d["te"]]
+    values, base = shap_values(d["gbm"], X_te)
+    raw = d["gbm"].predict(X_te, raw_score=True)
+    max_err = float(np.max(np.abs(base + values.sum(axis=1).to_numpy() - raw)))
+    imp = global_importance(values)
+    plot_shap_importance(imp, FIGURES_DIR / "shap_importance.png")
+
+    p = d["p_te"]
+    declined = np.where(p >= d["t_oof"])[0]
+    pick = declined[np.argmin(np.abs(p[declined] - np.median(p[declined])))]
+    row = X_te.index[pick]
+    one = explain_one(values, X_te, row, base[pick])
+    one["value"] = one["value"].map(lambda v: f"{v:.2f}" if isinstance(v, (float, np.floating)) else str(v))
+    imp_t = imp.rename("mean_abs_shap").reset_index().rename(columns={"index": "feature"})
+    return ["## 10. SHAP explanations (LightGBM, out-of-time test set)", "",
+            f"Additivity check: base value + sum of contributions reproduces the model's",
+            f"log-odds score for all {len(X_te):,} test loans (largest error {max_err:.1e}).", "",
+            "Global importance, mean |SHAP| in log-odds:", "",
+            md_table(imp_t, {"mean_abs_shap": ".3f"}), "",
+            f"One declined loan, predicted P(default) {p[pick]:.3f} against threshold "
+            f"{d['t_oof']:.3f}; base value {base[pick]:+.3f} log-odds:", "",
+            md_table(one, {"shap_log_odds": "+.3f"}), "",
+            "![shap importance](figures/shap_importance.png)", ""], {"max_err": max_err}
 
 
 # ============================================================ main
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--quick", action="store_true", help="primary seed only")
+    parser.add_argument("--quick", action="store_true", help="primary split only")
     args = parser.parse_args()
-    seeds = [SEED] if args.quick else ROBUSTNESS_SEEDS
     FIGURES_DIR.mkdir(parents=True, exist_ok=True)
 
     df, X, Xg, numeric, categorical, meta = load()
     audit = json.loads(TARGET_AUDIT_FILE.read_text())
-    print(f"{len(df):,} loans, {X.shape[1]} features. Seeds: {seeds}")
+    months = meta["month"].to_numpy()
+    print(f"{len(df):,} loans, {X.shape[1]} features.")
 
-    all_scalars, detail = [], None
-    for seed in seeds:
-        scalars, d = run_seed(seed, X, Xg, numeric, categorical, meta, detailed=(seed == SEED))
-        all_scalars.append(scalars)
-        if d is not None:
-            detail = d
+    tr, te = time_split_indices(months, PRIMARY_SPLIT["train"], PRIMARY_SPLIT["test"])
+    primary, detail = run_split(PRIMARY_SPLIT["name"], tr, te, X, Xg, numeric, categorical, meta,
+                                detailed=True)
     detail["meta"] = meta
-    detail["gbm_train_frame"] = Xg.iloc[detail["tr"]]
+    detail["gbm_train_frame"] = Xg.iloc[tr]
+
+    rtr, rte = split_indices(meta["target"], SEED)
+    random_sc, _ = run_split("random split", rtr, rte, X, Xg, numeric, categorical, meta)
+
+    windows = []
+    if not args.quick:
+        for w in ROBUSTNESS_SPLITS:
+            wtr, wte = time_split_indices(months, w["train"], w["test"])
+            sc, _ = run_split(w["name"], wtr, wte, X, Xg, numeric, categorical, meta)
+            windows.append(sc)
 
     decisions, dec_extra = section_decisions(detail)
     segments, seg_rows = section_segments(detail)
-    robustness, rob_frame = section_robustness(all_scalars)
+    shap_lines, shap_extra = section_shap(detail, Xg)
 
     lines = ["# Results", "",
              "Generated by `scripts/run_full_analysis.py`. Do not edit by hand.",
-             f"Primary seed {SEED}; section 9 repeats the key numbers across {len(seeds)} seed(s).", ""]
+             f"Primary evaluation: out-of-time, {PRIMARY_SPLIT['name']} (train issue months "
+             f"{min(PRIMARY_SPLIT['train'])}-{max(PRIMARY_SPLIT['train'])}, test "
+             f"{min(PRIMARY_SPLIT['test'])}-{max(PRIMARY_SPLIT['test'])} of 2014).", ""]
+    lines += section_time_vs_random(primary, random_sc, meta)
     lines += section_dataset(df, audit)
     lines += section_missingness(df)
     lines += section_models(detail, X)
@@ -472,19 +551,24 @@ def main():
     lines += section_sensitivity(detail)
     lines += section_theory(detail)
     lines += segments
-    lines += robustness
+    if windows:
+        robustness, rob_frame = section_robustness(windows)
+        lines += robustness
+    lines += shap_lines
     (REPORTS_DIR / "results.md").write_text("\n".join(lines))
 
-    primary = next(s for s in all_scalars if s["seed"] == SEED)
-    summary = {"primary_seed": primary, "in_sample_threshold": dec_extra["t_in"],
+    summary = {"primary": primary, "random_split_comparison": random_sc,
+               "in_sample_threshold": dec_extra["t_in"],
                "per_term_thresholds": {str(k): v for k, v in detail["term_t"].items()},
                "cost_rates": {str(k): {"loss": v.loss_rate, "profit": v.profit_rate}
                               for k, v in detail["rates"].items()},
                "sensitivity": {k: {"threshold": t, "true_cost": c, "decline_rate": dr}
                                for k, (t, c, dr) in detail["sens_results"].items()},
                "segment_thresholds": seg_rows,
-               "robustness": {c: {"mean": float(rob_frame[c].mean()), "std": float(rob_frame[c].std(ddof=1))}
-                              for c in rob_frame.columns if c != "seed"}}
+               "shap_additivity_max_error": shap_extra["max_err"]}
+    if windows:
+        summary["robustness"] = {c: {"mean": float(rob_frame[c].mean()), "std": float(rob_frame[c].std(ddof=1))}
+                                 for c in rob_frame.columns if c != "split"}
     (REPORTS_DIR / "results.json").write_text(json.dumps(summary, indent=2, default=float))
     print("wrote reports/results.md, reports/results.json, reports/figures/*.png")
 

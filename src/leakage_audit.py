@@ -24,6 +24,11 @@ BUCKETS
 -------
 LEAK_PAYMENT     Populated by loan servicing (payments, balances, recoveries).
 LEAK_MONITORING  Credit data re-pulled after origination.
+LEAK_LISTING     Set when the listing CLOSES. The decision modelled here is one
+                 investor choosing to fund a live listing; how much all investors
+                 eventually funded is only known afterwards. Empirically small
+                 (AUC 0.7206 with vs 0.7202 without), but not available at decision
+                 time, so excluded.
 LEAK_OUTCOME     Hardship / settlement programmes. These only exist for loans
                  that already went bad, so they are the label in disguise:
                  debt_settlement_flag == 'Y' has a 100% default rate.
@@ -55,6 +60,7 @@ import pandas as pd
 LEAK_PAYMENT = "LEAK_PAYMENT"
 LEAK_MONITORING = "LEAK_MONITORING"
 LEAK_OUTCOME = "LEAK_OUTCOME"
+LEAK_LISTING = "LEAK_LISTING"
 EMPTY_OR_CONST = "EMPTY_OR_CONST"
 IDENTIFIER = "IDENTIFIER"
 ANALYSIS_ONLY = "ANALYSIS_ONLY"
@@ -62,6 +68,7 @@ TARGET = "TARGET"
 KEEP = "KEEP"
 
 DROP_BUCKETS = {
+    LEAK_LISTING,
     LEAK_PAYMENT,
     LEAK_MONITORING,
     LEAK_OUTCOME,
@@ -168,8 +175,8 @@ COLUMN_AUDIT: dict[str, tuple[str, str]] = {
 
     # ---------------- legitimate at-origination features ----------------
     "loan_amnt": (KEEP, "Amount requested; known at application."),
-    "funded_amnt": (KEEP, "Amount funded; determined at origination, before the first payment."),
-    "funded_amnt_inv": (KEEP, "Investor-funded amount; fixed when the listing closes, i.e. at origination."),
+    "funded_amnt": (LEAK_LISTING, "Amount funded, known only when the listing closes. 7.35% of listings were not fully funded by investors, and they default slightly more (19.6% vs 18.4%)."),
+    "funded_amnt_inv": (LEAK_LISTING, "Total investor funding, known only when the listing closes -- after the individual investor's decision this project models."),
     "term": (KEEP, "36 or 60 months; a term of the contract."),
     "int_rate": (KEEP, "Contract rate set at origination. NOTE: deterministic function of sub_grade -- near-collinear."),
     "installment": (KEEP, "Monthly payment implied by amount/rate/term; fixed at origination."),
@@ -276,7 +283,7 @@ def get_analysis_columns(df: pd.DataFrame) -> list[str]:
     return [c for c in df.columns if COLUMN_AUDIT[c][0] == ANALYSIS_ONLY]
 
 
-LEAK_BUCKETS = {LEAK_PAYMENT, LEAK_MONITORING, LEAK_OUTCOME}
+LEAK_BUCKETS = {LEAK_PAYMENT, LEAK_MONITORING, LEAK_OUTCOME, LEAK_LISTING}
 
 
 def get_leak_columns(df: pd.DataFrame) -> list[str]:
