@@ -1,171 +1,221 @@
 {
-  "primary_seed": {
-    "seed": 42,
-    "auc_lr": 0.7173415508237603,
-    "auc_lgbm": 0.7205821082480899,
-    "brier_lr": 0.1364070440186568,
-    "brier_lgbm": 0.13604432174835604,
-    "threshold_oof": 0.475,
-    "cost_fund_all": 1006.0512228430065,
-    "cost_at_0.5": 982.1687520655775,
-    "cost_oof_single": 983.1281163252509,
-    "cost_oof_per_term": 976.4077118666929,
-    "cost_oracle": 981.1966039712494,
-    "cost_lr_oof_single": 983.0318469337358,
-    "cost_assumed_70_5": 2102.28790657946,
-    "cost_assumed_loss70": 1177.4226281724082,
-    "cost_assumed_profit5": 1671.593215285689,
-    "gain_tuning_vs_0.5": -0.9593642596734071,
-    "gain_per_term": 6.720404458557937,
-    "gain_grade_thresholds": 2.193329722686485,
-    "gain_purpose_thresholds": 2.139141698240337,
-    "lr_minus_lgbm_cost": -0.0962693915150794,
-    "ratio_assumed_70_5": 2.138366171885531,
-    "ratio_loss70": 1.1976288833782862,
-    "ratio_profit5": 1.700280144091283
+  "primary": {
+    "split": "Q4 holdout",
+    "test_loans": 68396,
+    "train_default_rate": 0.180386149301583,
+    "test_default_rate": 0.19379788291712965,
+    "mean_predicted_test": 0.18029580974051052,
+    "auc_lr": 0.7238238083389266,
+    "auc_lgbm": 0.7259355551791367,
+    "brier_lr": 0.13997355402734474,
+    "brier_lgbm": 0.13982322419030618,
+    "threshold_oof": 0.46,
+    "cost_fund_all": 1017.1334950022513,
+    "cost_at_0.5": 985.6651030333662,
+    "cost_oof_single": 984.9122343367465,
+    "cost_oof_per_term": 978.9180463351029,
+    "cost_oracle": 982.7207735346126,
+    "cost_lr_oof_single": 987.5417138586228,
+    "cost_assumed_70_5": 2041.0713136691302,
+    "cost_assumed_loss70": 1144.87057539868,
+    "cost_assumed_profit5": 1564.268397465394,
+    "gain_tuning_vs_0.5": 0.7528686966197711,
+    "gain_per_term": 5.994188001643579,
+    "gain_grade_thresholds": 0.18203433310168293,
+    "gain_purpose_thresholds": 0.3506653519982592,
+    "lr_minus_lgbm_cost": 2.6294795218763056,
+    "ratio_assumed_70_5": 2.072338267829129,
+    "ratio_loss70": 1.1624087258593674,
+    "ratio_profit5": 1.5882312585128908
   },
-  "in_sample_threshold": 0.375,
+  "random_split_comparison": {
+    "split": "random split",
+    "test_loans": 55776,
+    "train_default_rate": 0.1844950306884125,
+    "test_default_rate": 0.1845058806655192,
+    "mean_predicted_test": 0.1834352275565915,
+    "auc_lr": 0.717337891240893,
+    "auc_lgbm": 0.72018129526524,
+    "brier_lr": 0.1364114756105193,
+    "brier_lgbm": 0.1361076152668392,
+    "threshold_oof": 0.46,
+    "cost_fund_all": 1006.3650183999898,
+    "cost_at_0.5": 981.7112848291193,
+    "cost_oof_single": 984.3328510475918,
+    "cost_oof_per_term": 976.9878587712315,
+    "cost_oracle": 980.899087337015,
+    "cost_lr_oof_single": 982.3868903790631,
+    "cost_assumed_70_5": 2063.2387430346826,
+    "cost_assumed_loss70": 1157.0567473176152,
+    "cost_assumed_profit5": 1675.273619685761,
+    "gain_tuning_vs_0.5": -2.6215662184724806,
+    "gain_per_term": 7.344992276360358,
+    "gain_grade_thresholds": 2.0512074332380053,
+    "gain_purpose_thresholds": -1.3298467730944594,
+    "lr_minus_lgbm_cost": -1.9459606685287554,
+    "ratio_assumed_70_5": 2.0960783141991532,
+    "ratio_loss70": 1.175473058819686,
+    "ratio_profit5": 1.7019381380016168
+  },
+  "in_sample_threshold": 0.385,
   "per_term_thresholds": {
-    "36": 0.35,
-    "60": 0.475
+    "36": 0.345,
+    "60": 0.46
   },
   "cost_rates": {
     "36": {
-      "loss": 0.3446154343038582,
-      "profit": 0.15948941651996448
+      "loss": 0.34217506050308505,
+      "profit": 0.16330812838339012
     },
     "60": {
-      "loss": 0.3521778898135087,
-      "profit": 0.29587540407144947
+      "loss": 0.3383062779367778,
+      "profit": 0.3115656478497799
     }
   },
   "sensitivity": {
     "measured": {
-      "threshold": 0.475,
-      "true_cost": 983.1281163252509,
-      "decline_rate": 0.0338855421686747
+      "threshold": 0.46,
+      "true_cost": 984.9122343367465,
+      "decline_rate": 0.04080647991110591
     },
     "loss 70%, profit measured": {
-      "threshold": 0.25,
-      "true_cost": 1177.4226281724082,
-      "decline_rate": 0.2504482214572576
+      "threshold": 0.255,
+      "true_cost": 1144.87057539868,
+      "decline_rate": 0.23912217088718637
     },
     "loss measured, profit 5%": {
-      "threshold": 0.125,
-      "true_cost": 1671.593215285689,
-      "decline_rate": 0.5967799770510613
+      "threshold": 0.135,
+      "true_cost": 1564.268397465394,
+      "decline_rate": 0.5457336686355927
     },
     "loss 70%, profit 5%": {
-      "threshold": 0.06,
-      "true_cost": 2102.28790657946,
-      "decline_rate": 0.8652287722317843
+      "threshold": 0.065,
+      "true_cost": 2041.0713136691302,
+      "decline_rate": 0.8199017486402713
     }
   },
   "segment_thresholds": [
     {
       "segment": "term",
-      "apparent_gain_test_fitted": 7.985487197352995,
-      "honest_gain_oof_fitted": 6.720404458557937
+      "apparent_gain_test_fitted": 7.312263533797363,
+      "honest_gain_oof_fitted": 5.994188001643579
     },
     {
       "segment": "grade",
-      "apparent_gain_test_fitted": 5.100347131914987,
-      "honest_gain_oof_fitted": 2.193329722686485
+      "apparent_gain_test_fitted": 2.385942157128625,
+      "honest_gain_oof_fitted": 0.18203433310168293
     },
     {
       "segment": "purpose",
-      "apparent_gain_test_fitted": 6.76012618768857,
-      "honest_gain_oof_fitted": 2.139141698240337
+      "apparent_gain_test_fitted": 3.4363693789796343,
+      "honest_gain_oof_fitted": 0.3506653519982592
     }
   ],
+  "shap_additivity_max_error": 1.509903313490213e-14,
   "robustness": {
+    "test_loans": {
+      "mean": 41211.333333333336,
+      "std": 7705.884072144697
+    },
+    "train_default_rate": {
+      "mean": 0.17981102674157742,
+      "std": 0.00370282665021114
+    },
+    "test_default_rate": {
+      "mean": 0.19114006458197783,
+      "std": 0.003645852458444005
+    },
+    "mean_predicted_test": {
+      "mean": 0.17973748323930236,
+      "std": 0.0018496934185285344
+    },
     "auc_lr": {
-      "mean": 0.7187546821911314,
-      "std": 0.0025468136042427016
+      "mean": 0.7246241475701941,
+      "std": 0.0010353970278043705
     },
     "auc_lgbm": {
-      "mean": 0.7221920811647198,
-      "std": 0.001958422791935722
+      "mean": 0.7259742841668353,
+      "std": 0.001271668657709351
     },
     "brier_lr": {
-      "mean": 0.1360003557563612,
-      "std": 0.0004434800972770141
+      "mean": 0.13856141576028735,
+      "std": 0.0018260000590795264
     },
     "brier_lgbm": {
-      "mean": 0.1355984521992461,
-      "std": 0.00044301811296342935
+      "mean": 0.138492516221752,
+      "std": 0.0018283198481708167
     },
     "threshold_oof": {
-      "mean": 0.465,
-      "std": 0.018371173070873822
+      "mean": 0.51,
+      "std": 0.0476969600708473
     },
     "cost_fund_all": {
-      "mean": 1002.5600932915783,
-      "std": 2.769566146997795
+      "mean": 1004.8844918721005,
+      "std": 25.152027371507295
     },
     "cost_at_0.5": {
-      "mean": 978.967413601397,
-      "std": 3.397581334568238
+      "mean": 981.017988981188,
+      "std": 20.743722136982484
     },
     "cost_oof_single": {
-      "mean": 975.1502042006668,
-      "std": 6.170472565900156
+      "mean": 981.9553980825635,
+      "std": 14.384575041704002
     },
     "cost_oof_per_term": {
-      "mean": 969.5992608565277,
-      "std": 5.740274976390311
+      "mean": 976.4258697526521,
+      "std": 9.371665171459071
     },
     "cost_oracle": {
-      "mean": 971.5152601168742,
-      "std": 5.862038266371309
+      "mean": 973.8563034250188,
+      "std": 18.13372627006808
     },
     "cost_lr_oof_single": {
-      "mean": 976.9283054189203,
-      "std": 4.229692010784976
+      "mean": 981.3740167088913,
+      "std": 18.74658035748701
     },
     "cost_assumed_70_5": {
-      "mean": 2077.392728370333,
-      "std": 23.723892742176105
+      "mean": 2052.224311851722,
+      "std": 80.42023209172505
     },
     "cost_assumed_loss70": {
-      "mean": 1206.8861148016806,
-      "std": 25.88936732297921
+      "mean": 1116.0688005756867,
+      "std": 12.649656620297009
     },
     "cost_assumed_profit5": {
-      "mean": 1674.994992380479,
-      "std": 25.09674486997425
+      "mean": 1669.1391118359986,
+      "std": 46.76957312394478
     },
     "gain_tuning_vs_0.5": {
-      "mean": 3.81720940073003,
-      "std": 4.570679067008552
+      "mean": -0.9374091013756166,
+      "std": 6.690494516984797
     },
     "gain_per_term": {
-      "mean": 5.550943344139159,
-      "std": 1.1830855255847814
+      "mean": 5.529528329911386,
+      "std": 5.013762953351035
     },
     "gain_grade_thresholds": {
-      "mean": 1.9498406478638117,
-      "std": 2.198531584010678
+      "mean": 1.7927211201575044,
+      "std": 3.9491907157053627
     },
     "gain_purpose_thresholds": {
-      "mean": 1.1981710712033646,
-      "std": 3.738642706970735
+      "mean": 1.7767771177530374,
+      "std": 1.0504646695193207
     },
     "lr_minus_lgbm_cost": {
-      "mean": 1.7781012182534823,
-      "std": 5.0581526202371165
+      "mean": -0.5813813736722295,
+      "std": 6.131812607082839
     },
     "ratio_assumed_70_5": {
-      "mean": 2.130393380181236,
-      "std": 0.02717825485841466
+      "mean": 2.0909056555294576,
+      "std": 0.1093934038601661
     },
     "ratio_loss70": {
-      "mean": 1.2377717644310835,
-      "std": 0.03233429027198063
+      "mean": 1.1368663598813444,
+      "std": 0.02962755242258811
     },
     "ratio_profit5": {
-      "mean": 1.71766570345869,
-      "std": 0.022027753033359302
+      "mean": 1.7003836767049687,
+      "std": 0.0678019073820823
     }
   }
 }

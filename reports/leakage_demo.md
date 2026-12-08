@@ -6,7 +6,7 @@ audited row is the project's actual baseline model.
 | feature set | features | test AUC |
 | --- | --- | --- |
 | Naive (leaky columns added) | 101 | 0.99997 |
-| Audited | 79 | 0.72058 |
+| Audited | 77 | 0.72018 |
 
 Top drivers of the naive model (by gain): `recoveries`, `collection_recovery_fee`, `last_fico_range_high`, `total_rec_prncp`, `last_pymnt_amnt`, `loan_amnt`.
 

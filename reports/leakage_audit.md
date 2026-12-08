@@ -13,13 +13,14 @@ loudly instead of silently admitting an unvetted field.
 | bucket | columns |
 | --- | --- |
 | `TARGET` | 2 |
+| `LEAK_LISTING` | 2 |
 | `LEAK_PAYMENT` | 13 |
 | `LEAK_MONITORING` | 3 |
 | `LEAK_OUTCOME` | 21 |
 | `EMPTY_OR_CONST` | 35 |
 | `IDENTIFIER` | 6 |
 | `ANALYSIS_ONLY` | 2 |
-| `KEEP` | 70 |
+| `KEEP` | 68 |
 
 Total: **152** columns.
 
@@ -29,6 +30,13 @@ Total: **152** columns.
 | --- | --- | --- |
 | `loan_status` | 100.0 | Raw status the target was derived from. |
 | `target` | 100.0 | Derived label: 1 = Charged Off/Default, 0 = Fully Paid. |
+
+## LEAK_LISTING
+
+| column | fill_rate | rationale |
+| --- | --- | --- |
+| `funded_amnt` | 100.0 | Amount funded, known only when the listing closes. 7.35% of listings were not fully funded by investors, and they default slightly more (19.6% vs 18.4%). |
+| `funded_amnt_inv` | 100.0 | Total investor funding, known only when the listing closes -- after the individual investor's decision this project models. |
 
 ## LEAK_PAYMENT
 
@@ -145,8 +153,6 @@ Total: **152** columns.
 | column | fill_rate | rationale |
 | --- | --- | --- |
 | `loan_amnt` | 100.0 | Amount requested; known at application. |
-| `funded_amnt` | 100.0 | Amount funded; determined at origination, before the first payment. |
-| `funded_amnt_inv` | 100.0 | Investor-funded amount; fixed when the listing closes, i.e. at origination. |
 | `term` | 100.0 | 36 or 60 months; a term of the contract. |
 | `int_rate` | 100.0 | Contract rate set at origination. NOTE: deterministic function of sub_grade -- near-collinear. |
 | `installment` | 100.0 | Monthly payment implied by amount/rate/term; fixed at origination. |
